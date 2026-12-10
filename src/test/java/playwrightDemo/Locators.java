@@ -1,18 +1,30 @@
 package playwrightDemo;
 
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 
+import org.testng.Assert;
+
+import com.microsoft.playwright.APIRequestContext;
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Browser.NewPageOptions;
 import com.microsoft.playwright.BrowserType.LaunchOptions;
-import com.microsoft.playwright.Locator.FilterOptions;
-import com.microsoft.playwright.Page.ClickOptions;
+import com.microsoft.playwright.FrameLocator;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Locator.FilterOptions;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Page.GetByLabelOptions;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Response;
+import com.microsoft.playwright.Route;
+import com.microsoft.playwright.Route.FulfillOptions;
+import com.microsoft.playwright.APIRequest.NewContextOptions;
 import com.microsoft.playwright.options.AriaRole;
-import com.microsoft.playwright.options.BrowserChannel;
+import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.MouseButton;
 import com.microsoft.playwright.options.SelectOption;
 import com.microsoft.playwright.options.WaitUntilState;
@@ -24,18 +36,29 @@ public class Locators {
 	static Page page = null;
 
 	public static void main(String[] args) {
-
-		tables();
-
+		System.out.println("test started");
+		networkMocking1();
 		page.close();
 		browser.close();
 		playwright.close();
 	}
 
+	public static Browser browserSetup(Playwright playwright) {
+		String os = System.getProperty("os.name").toLowerCase();
+		LaunchOptions launchOptions = new LaunchOptions().setHeadless(true);
+
+		System.out.println(os);
+		if (os.contains("linux")) {
+			launchOptions.setExecutablePath(Paths.get("/usr/bin/google-chrome"));
+			return playwright.chromium().launch(launchOptions);
+		}
+		return playwright.chromium().launch(launchOptions);
+
+	}
+
 	public static void locatorsTest() {
 		playwright = Playwright.create();
-		browser = playwright.firefox()
-				.launch(new LaunchOptions().setHeadless(false).setSlowMo(50).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage();
 		page.navigate("https://www.google.com/");
 
@@ -45,7 +68,7 @@ public class Locators {
 
 	public static void textBoxes() {
 		playwright = Playwright.create();
-		browser = playwright.firefox().launch(new LaunchOptions().setHeadless(false).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage();
 		page.navigate("https://demoqa.com/text-box");
 		Locator name = page.getByPlaceholder("Full Name");
@@ -66,8 +89,7 @@ public class Locators {
 	public static void checkBoxes() {
 //		rc-tree-switcher rc-tree-switcher_close
 		playwright = Playwright.create();
-		browser = playwright.firefox()
-				.launch(new LaunchOptions().setHeadless(false).setSlowMo(50).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage();
 		page.navigate("https://demoqa.com/checkbox");
 //		page.pause();
@@ -102,7 +124,7 @@ public class Locators {
 
 	public static void radioBoxes() {
 		playwright = Playwright.create();
-		browser = playwright.firefox().launch(new LaunchOptions().setHeadless(false).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage();
 		page.navigate("https://demoqa.com/radio-button",
 				new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
@@ -126,7 +148,7 @@ public class Locators {
 
 	public static void buttons() {
 		playwright = Playwright.create();
-		browser = playwright.firefox().launch(new LaunchOptions().setHeadless(false).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage();
 		page.navigate("https://demoqa.com/buttons",
 				new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
@@ -154,7 +176,7 @@ public class Locators {
 
 	public static void selectMenus() {
 		playwright = Playwright.create();
-		browser = playwright.firefox().launch(new LaunchOptions().setHeadless(false).setChannel("firefox"));
+		browser = browserSetup(playwright);
 		page = browser.newPage(new NewPageOptions().setBaseURL("https://demoqa.com"));
 		page.navigate("/select-menu", new Page.NavigateOptions().setWaitUntil(WaitUntilState.LOAD));
 
@@ -201,7 +223,8 @@ public class Locators {
 
 	public static void tables() {
 		playwright = Playwright.create();
-		browser = playwright.firefox().launch(new LaunchOptions().setChannel("firefox").setHeadless(false));
+		System.out.println("browser setup");
+		browser = browserSetup(playwright);
 		page = browser.newPage(new NewPageOptions().setBaseURL("https://letcode.in"));
 		page.navigate("/table");
 
@@ -216,13 +239,238 @@ public class Locators {
 		com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(totalAmountelement)
 				.containsText(String.valueOf(totalAmount));
 
-		
-		Locator attendanceTable=page.locator("#simpletable");
-		Locator raj=attendanceTable.filter(new FilterOptions().setHasText("Raj"));
+		Locator attendanceTable = page.locator("#simpletable");
+		Locator raj = attendanceTable.filter(new FilterOptions().setHasText("Raj"));
 		raj.locator("#second").click();
+
+		// sortable tables
+
+		Locator sortableTable = page.locator("//table").nth(2);
+		System.out.println("locator " + sortableTable);
+		List<String> beforeSortlist = sortableTable.locator("tr td:nth-child(1)").allInnerTexts();
+		Locator dessertSort = sortableTable.locator("//thead/tr/th").nth(0);
+		dessertSort.click();
+		List<String> afterSortlist = sortableTable.locator("tr td:nth-child(1)").allInnerTexts();
+		Collections.sort(beforeSortlist);
+
+		System.out.println(beforeSortlist);
+		System.out.println(afterSortlist);
+		Assert.assertEquals(beforeSortlist, afterSortlist);
+
+	}
+
+	public static void pagination() {
+		playwright = Playwright.create();
+		browser = playwright.chromium()
+				.launch(new LaunchOptions().setChannel("chrome").setHeadless(false).setSlowMo(50));
+		page = browser.newPage();
+		page.navigate("https://datatables.net/examples/core/data_sources/dom.html",
+				new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+		String employeeName = "Serge Baldwin";
+		Locator table = page.locator("//table[@id='example']");
+		Locator nextButton = page.getByLabel("Next");
+		boolean isFound = false;
+		while (true) {
+			Locator matchingElement = table.locator("tbody tr").filter(new FilterOptions().setHasText(employeeName));
+
+			if (matchingElement.count() > 0) {
+				System.out.println(matchingElement.locator("td").allInnerTexts());
+				isFound = true;
+				break;
+			}
+
+			if (nextButton.isDisabled()) {
+				System.out.println("Reached last page record not found");
+				break;
+			}
+
+			nextButton.click();
+
+		}
+
+	}
+
+	public static void iFrames() {
+		playwright = Playwright.create();
+		browser = playwright.chromium().launch(new LaunchOptions().setChannel("chrome").setHeadless(false));
+		page = browser.newPage(new NewPageOptions().setBaseURL("https://letcode.in"));
+		page.route("**/*", route -> {
+			String url = route.request().url();
+			if (url.contains("googlesyndication") || url.contains("doubleclick") || url.contains("adservice")) {
+				route.abort(); // Ad request-a network level-laye block pannidum!
+			} else {
+				route.resume(); // Normal site requests-a allow pannum
+			}
+		});
+		page.navigate("/frame");
+
+		FrameLocator frame = page.frameLocator("#firstFr");
+//		page.pause();
+		Locator fname = frame.getByPlaceholder("Enter name");
+		fname.fill("puma");
+		Locator lname = frame.getByPlaceholder("Enter email").nth(0);
+		lname.fill("messi");
+
+		Locator namePopup = frame.getByText("You have entered puma messi");
+		com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(namePopup).isVisible();
+
+		FrameLocator innerFrame = frame.frameLocator("//iframe[@title='Inner Frame']");
+		Locator email = innerFrame.getByPlaceholder("Enter email").nth(0);
+		email.fill("pumamessi@gmail.com");
+
+	}
+
+	public static void alerts() {
+		playwright = Playwright.create();
+		browser = playwright.chromium()
+				.launch(new LaunchOptions().setChannel("chrome").setHeadless(false).setSlowMo(50));
+		page = browser.newPage(new NewPageOptions().setBaseURL("http://letcode.in/"));
+		page.navigate("/alert");
+
+		page.onceDialog(dialog -> {
+			System.out.println(dialog.message());
+
+			dialog.accept();
+
+		});
+
+		Locator simpleAlert = page.getByText("Simple Alert");
+		simpleAlert.click();
+
+		page.onceDialog(dialog -> {
+
+			System.out.println(dialog.message());
+			dialog.dismiss();
+
+		});
+
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Confirm Alert")).click();
+
+		page.onceDialog(dialog -> {
+			System.out.println(dialog.message());
+			dialog.accept("agree");
+		});
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Prompt Alert")).click();
+
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Modern Alert")).click();
+		System.out
+				.println((page.getByText("Modern Alert", new Page.GetByTextOptions().setExact(false)).allInnerTexts()));
+		page.getByLabel("close").nth(0).click();
+
+	}
+
+	public static void windows() {
+		playwright = Playwright.create();
+		browser = playwright.chromium().launch(new LaunchOptions().setChannel("chrome").setHeadless(false));
+		page = browser.newPage(new NewPageOptions().setBaseURL("https://letcode.in"));
+		page.navigate("/window");
+
+		Page childPage = page.waitForPopup(() -> {
+			Locator homePage = page.getByText("Open Home Page");
+			homePage.click();
+		});
+
+		childPage.waitForLoadState();
+		childPage.close();
+
+		// multi windows
+
+		int initialCount = page.context().pages().size();
+
+		Locator multipleWindows = page.getByRole(AriaRole.BUTTON,
+				new Page.GetByRoleOptions().setName("Multiple Windows"));
+		multipleWindows.click();
+
+		page.context().waitForCondition(() -> page.context().pages().size() >= initialCount + 2);
+		int finalCount = page.context().pages().size();
+		System.out.println("current size " + finalCount + " " + "initial size" + initialCount);
+
+		List<Page> pageList = page.context().pages();
+		for (Page ele : pageList) {
+			ele.waitForLoadState();
+			System.out.println(ele.title() + " " + ele.url());
+		}
+
+		for (int i = 1; i < pageList.size(); i++) {
+			pageList.get(i).close();
+		}
+
+	}
+
+	public static void networkMocking() {
+		playwright = Playwright.create();
+		browser = playwright.chromium()
+				.launch(new LaunchOptions().setChannel("chrome").setSlowMo(50).setHeadless(false));
+		page = browser.newPage();
+
+		page.route("**/api/v1/fruits", route -> {
+			String fakeJson = "[{\"name\": \"Playwright Mango\", \"id\": 101}, {\"name\": \"Java Apple\", \"id\": 102}]";
+
+			route.fulfill(new Route.FulfillOptions().setStatus(404));
+//                    .setContentType("application/json")
+//                    .setBody(fakeJson));
+
+			// route.abort("failed");
+		});
+
+		Response response = page.waitForResponse("**/api/v1/fruits", () -> {
+			page.navigate("https://demo.playwright.dev/api-mocking/");
+		});
+		System.out.println(response.status());
+
+	}
+
+	public static void networkMocking1() {
+		String url = "https://jsonplaceholder.typicode.com";
+
+		Playwright playwright = Playwright.create();
+
+		browser = playwright.chromium()
+				.launch(new LaunchOptions().setChannel("chrome").setSlowMo(50).setHeadless(true));
+		page = browser.newPage(new NewPageOptions().setBaseURL(url));
+
+		page.route("**/posts/**", route -> {
+
+			APIResponse tempResponse = route.fetch();
+			String tempResponseTxt = tempResponse.text();
+			tempResponseTxt = tempResponseTxt.replace(
+					"sunt aut facere repellat provident occaecati excepturi optio reprehenderit", "puma messi");
+
+			route.fulfill(new Route.FulfillOptions().setResponse(tempResponse).setBody(tempResponseTxt));
+		});
+
+		Response getResponse1 = page.navigate("/posts/1");
+
+		System.out.println(getResponse1.text() + " " + getResponse1.status());
+
+		page.unroute("**/posts/**");
+		page.route("**/posts/**", route -> {
+			route.abort();
+
+		});
+
+		try
+		{
+		Response getResponse2 = page.navigate("/posts/2");
+		System.out.println(getResponse2.text() + " " + getResponse2.status());
+		}
+		catch(Exception e)
+		{
+			System.out.println(e);
+		}
 		
+		page.unroute("**/posts/**");
+		page.route("**/posts/**", route->{
+			HashMap<String,String> headerMaps=new HashMap<String, String>(route.request().headers());
+			headerMaps.put("X-Audit-Source", "Playwright-QA");
 		
-		page.pause();
+			route.resume(new Route.ResumeOptions().setHeaders(headerMaps));
+		});
+		
+		Response getResponse3 = page.navigate("/posts/3");
+		System.out.println(getResponse3.headers().get("x-audit-source"));
+		System.out.println(getResponse3.text() + " " + getResponse3.status());
+
 	}
 
 }
